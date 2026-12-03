@@ -11,12 +11,15 @@
     JULIA McLEAN: UTE ADVENTURE
     A single-file, top-down off-road driving game in the style of the old handheld GTA games.
     Open this file in any browser. W A S D (or the arrow keys) to drive, Space for the handbrake;
-    drag on a touchscreen.
+    drag on a touchscreen. M mutes the music.
 
     • Everything you might want to change lives in window.UTE_ADVENTURE below (text, colours,
       handling, and the whole course: track, fences, gates, mud, hills, forest).
     • The game mounts into any element:  UteAdventure.mount(element, window.UTE_ADVENTURE)
       It is designed for the same 360-wide portrait stage as EM Wrapped, so it can become a slide later.
+    • Soundtrack: julia-soundtrack.mp3 (Teriyaki Boyz - Tokyo Drift) must sit next to this file. It loops for as
+      long as the game is open. Browsers only allow sound after the first click, tap or key press, so if it can't
+      start straight away it starts then (the speaker button pulses while it waits).
     • Test helpers (URL options): ?bot (auto-pilot drives the route)  ?god (never get stuck)
       ?start=84,270,-90 (start somewhere else: x, y, heading)  ?keys=w2,wd1.5,s1 (scripted driving)
       ?at=6 (freeze 6s in)  ?zoom=0.5  ?show=stuck|passed  ?sim=90 (headless run; results in the page title)
@@ -84,6 +87,18 @@
     .ua-surf { margin-top: 3px; font-size: 14px; color: #fff; }
     .ua-surf.bad { color: #ff9b3d; }
     .ua-surf.worse { color: #ff4a3a; }
+
+    /* music on/off */
+    .ua-mute { position: absolute; right: 12px; top: calc(var(--ua-top, 10px) + 90px); width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+      display: grid; place-items: center; background: rgba(0,0,0,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 2px 6px rgba(0,0,0,.35); -webkit-tap-highlight-color: transparent; }
+    .ua-mute svg { width: 17px; height: 17px; display: block; overflow: visible; }
+    .ua-mute .spk { fill: #fff; }
+    .ua-mute .wav { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+    .ua-mute .x { display: none; fill: none; stroke: #ff5a4a; stroke-width: 2.4; stroke-linecap: round; }
+    .ua-mute.off .wav { display: none; }
+    .ua-mute.off .x { display: inline; }
+    .ua-mute.wait { animation: ua-pulse 1.1s ease-in-out infinite; }
+    @keyframes ua-pulse { 50% { box-shadow: inset 0 0 0 1.5px #ffcf2e, 0 0 0 6px rgba(255,207,46,.38), 0 2px 6px rgba(0,0,0,.35); } }
 
     /* stuck warning */
     .ua-stuck { position: absolute; left: 0; right: 0; top: 41%; display: flex; flex-direction: column; align-items: center; opacity: 0; transition: opacity .2s; }
@@ -158,7 +173,7 @@
 <body>
   <div id="app">
     <div id="frame"><div id="stage"></div></div>
-    <div class="hint-desktop">W A S D to drive &nbsp;·&nbsp; Space handbrake &nbsp;·&nbsp; R to restart</div>
+    <div class="hint-desktop">W A S D to drive &nbsp;·&nbsp; Space handbrake &nbsp;·&nbsp; R to restart &nbsp;·&nbsp; M music on/off</div>
   </div>
   <pre id="ua-result"></pre>
 
@@ -184,6 +199,9 @@
       SUNK: ['The boat goes in the lake. Not the ute.', 'Wrong way. The road is up the hill.'],
     },
     passed: { title: 'MISSION PASSED', sub: 'BOAT DELIVERED', button: 'Drive again' },
+
+    // Soundtrack (Teriyaki Boyz - Tokyo Drift), looped. Volume 0 to 1. Set music: null for silence (e.g. inside Wrapped).
+    music: { src: 'julia-soundtrack.mp3', volume: 0.6 },
 
     // Paint jobs
     ute: { body: '#f4f4f1', canopy: '#ebebe6' },
@@ -279,6 +297,7 @@
     const TAU = Math.PI * 2, G = 9.81;
     const OUT = '#16181c';                 // cel outline colour
     const FONT = 'Archivo, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    const SPEAKER = '<svg viewBox="0 0 24 24"><path class="spk" d="M3.5 9.2h3.8L12 5v14l-4.7-4.2H3.5z"/><path class="wav" d="M15.4 8.9a4.4 4.4 0 0 1 0 6.2M18 6.4a8 8 0 0 1 0 11.2"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
     const KH = 0.0095;                     // perspective: tall things lean away from the screen centre by this much per metre of height
     const CH = 32;                         // ground is painted in CH x CH metre chunks
     const GS = 0.5;                        // terrain grid cell (m)
@@ -423,6 +442,7 @@
       arrows: true,        // arrow keys drive too (turn off inside Wrapped, where ← → change slides)
       captureInput: true,  // swallow the keys / taps the game uses so a host page doesn't also react
       autostart: false,
+      music: null,         // { src, volume }: looped soundtrack
       world: null,
       onStart: null, onWin: null, onLose: null,
       debug: {},
@@ -811,10 +831,47 @@
           swallow(e); return;
         }
         if (!down) return;
+        if ((k === 'KeyM' || e.key === 'm' || e.key === 'M') && music) { toggleMusic(); swallow(e); return; }
         if (k === 'KeyR' || e.key === 'r' || e.key === 'R') { if (state !== 'title') restart(); else begin(); swallow(e); }
         else if (k === 'Enter' && state !== 'play') { if (state === 'title') begin(); else if (state === 'failed' || state === 'passed') restart(); swallow(e); }
       }
       const clearKeys = () => { held.up = held.down = held.left = held.right = held.hand = false; };
+
+      /* ================= music =================
+         Browsers block sound until the visitor clicks, taps or presses a key, so the soundtrack is tried
+         straight away and otherwise starts on the first of those (the speaker button pulses meanwhile).
+         It loops for as long as the game is open and pauses while the tab is hidden. */
+      const MUSIC = cfg.music && cfg.music.src && !dbg.sim ? cfg.music : null;
+      let music = null, musicOff = false, muteBtn = null;
+      try { musicOff = localStorage.getItem('julia-music-off') === '1'; } catch (e) { /* private mode */ }
+      if (MUSIC) {
+        music = new Audio();
+        music.loop = true; music.preload = 'auto'; music.src = MUSIC.src;
+        music.volume = clamp(MUSIC.volume == null ? 0.6 : MUSIC.volume, 0, 1);
+        muteBtn = el('button', 'ua-mute' + (musicOff ? ' off' : ''), wrap, SPEAKER);
+        muteBtn.type = 'button'; muteBtn.setAttribute('aria-label', 'Music on or off');
+        muteBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMusic(); muteBtn.blur(); });
+      }
+      function playMusic() {
+        if (!music || musicOff || dead || !music.paused || document.hidden) return;
+        const p = music.play();
+        if (p && p.then) p.then(() => muteBtn.classList.remove('wait'), () => { if (!musicOff) muteBtn.classList.add('wait'); }); // not allowed yet: the next click / tap / key tries again
+      }
+      function toggleMusic() {
+        musicOff = !musicOff;
+        try { localStorage.setItem('julia-music-off', musicOff ? '1' : '0'); } catch (e) { /* private mode */ }
+        if (musicOff) music.pause(); else playMusic();
+        muteBtn.classList.toggle('off', musicOff);
+        if (musicOff) muteBtn.classList.remove('wait');
+      }
+      const GESTURES = ['pointerup', 'touchend', 'mousedown', 'keydown', 'click'];
+      const onGesture = () => playMusic();
+      const onVisibility = () => { if (!music) return; if (document.hidden) music.pause(); else playMusic(); };
+      if (music) {
+        for (const ev of GESTURES) window.addEventListener(ev, onGesture, true);
+        document.addEventListener('visibilitychange', onVisibility);
+      }
+
       window.addEventListener('keydown', onKey, true);
       window.addEventListener('keyup', onKey, true);
       window.addEventListener('blur', clearKeys);
@@ -2225,15 +2282,22 @@
       } else if (cfg.autostart) begin();
       render(); updateHud();
       raf = requestAnimationFrame(loop);
+      playMusic();
 
       function destroy() {
         dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); clearInterval(clockTimer); clearTimeout(zoneTimer);
         window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKey, true);
         window.removeEventListener('blur', clearKeys); window.removeEventListener('resize', onResize);
         if (ro) ro.disconnect();
+        if (music) {
+          music.pause(); music.removeAttribute('src'); music.load();
+          for (const ev of GESTURES) window.removeEventListener(ev, onGesture, true);
+          document.removeEventListener('visibilitychange', onVisibility);
+        }
         wrap.remove();
       }
-      return { begin, restart, destroy, get state() { return state; }, get time() { return elapsed; }, get rig() { return { x: ute.x, y: ute.y, a: ute.a, speed: Math.hypot(ute.vx, ute.vy) }; } };
+      return { begin, restart, destroy, get state() { return state; }, get time() { return elapsed; }, get rig() { return { x: ute.x, y: ute.y, a: ute.a, speed: Math.hypot(ute.vx, ute.vy) }; },
+        get music() { return music; } };
     }
 
     window.UteAdventure = { mount };
