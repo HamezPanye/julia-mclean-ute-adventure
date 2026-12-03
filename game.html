@@ -217,8 +217,9 @@
     boat: { hull: '#f3f1ea', stripe: '#1f5fa8', floor: '#cfc8b8', motor: '#2b2d31' },
 
     // Handling. grip, power and steer are multipliers (grip 1.2 = 20% more traction than the base tyres,
-    // steer 1.25 = 25% more steering lock, so a tighter turning circle); topSpeed in km/h.
-    handling: { power: 1, grip: 1.2, topSpeed: 84, steer: 1.25 },
+    // steer 1.25 = 25% more steering lock, so a tighter turning circle, power 0.8 = 20% less pull);
+    // topSpeed in km/h (67 = 20% under the original 84; reversing scales with it).
+    handling: { power: 0.8, grip: 1.2, topSpeed: 67, steer: 1.25 },
 
     // GTA-style place names that pop up as you drive into each area.
     zones: [
@@ -1063,7 +1064,7 @@
         drive = 0; braking = 0;
         const fwdF = Math.min(FMAX, PMAX / Math.max(vF, 1)) * HND.power * clamp((topV - vF) / (topV * 0.12), 0, 1);
         if (inp.gas > 0) { if (vF < -0.6) braking = inp.gas; else drive = inp.gas * fwdF; }
-        if (inp.rev > 0) { if (vF > 0.6) braking = Math.max(braking, inp.rev); else drive = -inp.rev * FREV * HND.power * clamp((REVV + vF) / 2.5, 0, 1); }
+        if (inp.rev > 0) { if (vF > 0.6) braking = Math.max(braking, inp.rev); else drive = -inp.rev * FREV * HND.power * clamp((REVV * (HND.topSpeed / 84) + vF) / 2.5, 0, 1); }
         reversing = drive < 0;
         const hold = !inp.gas && !inp.rev && Math.abs(vF) < 0.45;
         // full lock asks a little more of the front tyres than they can give at this speed, so it can just start to slide
