@@ -204,6 +204,7 @@
       JACKKNIFED: ['Reversing a trailer is an art form.', 'Left is right and right is left.', 'The boat wanted to lead for a bit.'],
       STUCK: ["Trees don't move.", 'That post has been there since 1987.', "Nothing a winch couldn't fix.", 'Nature wins again.'],
       SUNK: ['The boat goes in the lake. Not the ute.', 'Wrong way. The road is up the hill.'],
+      RIVER: ['The bridge was right there.', "That's not the ford.", "Boats float. Utes don't.", 'Wrong way across the creek.'],   // driving into the creek (also shown as SUNK)
     },
     passed: { title: 'MISSION PASSED', sub: 'BOAT DELIVERED', button: 'Drive again' },
 
@@ -440,7 +441,7 @@
 
     const DEFAULTS = {
       title: 'JULIA McLEAN', subtitle: 'UTE ADVENTURE', story: '', objective: 'Tow the **boat** to the **road**.', startButton: 'Start', driverName: 'JULIA',
-      stuck: { limit: 3, button: 'Try again', BOGGED: ['Bogged.'], WEDGED: ['Wedged.'], JACKKNIFED: ['Jackknifed.'], STUCK: ['Stuck.'], SUNK: ['Sunk.'] },
+      stuck: { limit: 3, button: 'Try again', BOGGED: ['Bogged.'], WEDGED: ['Wedged.'], JACKKNIFED: ['Jackknifed.'], STUCK: ['Stuck.'], SUNK: ['Sunk.'], RIVER: ['Sunk.'] },
       passed: { title: 'MISSION PASSED', sub: 'BOAT DELIVERED', button: 'Drive again' },
       ute: { body: '#f4f4f1', canopy: '#ebebe6' },
       boat: { hull: '#f3f1ea', stripe: '#1f5fa8', floor: '#cfc8b8', motor: '#2b2d31' },
@@ -581,6 +582,7 @@
       function gradAt(x, y) { GX = (hAt(x + 0.35, y) - hAt(x - 0.35, y)) / 0.7; GY = (hAt(x, y + 0.35) - hAt(x, y - 0.35)) / 0.7; }
       const matAt = (x, y) => MG[clamp(Math.floor(y / GS), 0, GH - 1) * GW + clamp(Math.floor(x / GS), 0, GW - 1)];
       const deepAt = (x, y) => y > shoreY(x) - 3 && hAt(x, y) < -0.85;
+      const riverAt = (x, y) => matAt(x, y) === M.CREEK && fordK(x) < 0.3; // the creek's water, except at the shallow ford
 
       /* ================= things on the ground ================= */
       const posts = [], wires = [], gates = [], trees = [], stumps = [], props = [], signs = [], COL = [];
@@ -2082,6 +2084,8 @@
           if ((ctl.gas > 0.2 || ctl.rev > 0.2) && spd < 0.9) stuckT += dt; else stuckT = Math.max(0, stuckT - dt * (spd > 1.8 ? 1.6 : 0.5));
           if (!dbg.god) {
             if (deepAt(ute.x, ute.y)) { for (let i = 0; i < 4; i++) spawn('splash', ute.x, ute.y, 0, 0, 6, 6); fail('SUNK'); return; }
+            const inCreek = riverAt(ute.x, ute.y) ? ute : riverAt(trl.x, trl.y) ? trl : null; // fell into the creek: sunk on the spot
+            if (inCreek) { for (let i = 0; i < 4; i++) spawn('splash', inCreek.x, inCreek.y, 0, 0, 6, 6); fail('SUNK', 'RIVER'); return; }
             if (stuckT >= cfg.stuck.limit) { fail(stuckCause()); return; }
           }
           const ca = Math.cos(ute.a), sa = Math.sin(ute.a), vF = ute.vx * ca + ute.vy * sa, vS = -ute.vx * sa + ute.vy * ca;
@@ -2145,10 +2149,10 @@
         showObjective();
         if (cfg.onStart) cfg.onStart();
       }
-      function fail(c) {
+      function fail(c, quips) {
         state = 'stuck'; cause = c; dirty = true;
         if (quiet) return;
-        const q = cfg.stuck[c] || [];
+        const q = cfg.stuck[quips || c] || [];
         const big = ovFailed.querySelector('.ua-bust');
         big.textContent = c;
         ovFailed.querySelector('.ua-quip').textContent = q.length ? q[(Math.random() * q.length) | 0] : '';
