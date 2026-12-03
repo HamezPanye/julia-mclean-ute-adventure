@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <meta name="robots" content="noindex">
+  <title>Julia McLean: Ute Adventure</title>
+  <style>html, body { height: 100%; margin: 0; background: #050505; }</style>
+</head>
+<body>
+  <script>
+    // GitHub Pages lets browsers reuse a saved page for up to 10 minutes. This little page
+    // never changes; it always fetches the newest copy of the game (game.html) instead.
+    (function () {
+      var fresh = 'game.html' + (location.search ? location.search + '&' : '?') + 'fresh=' + Date.now();
+      fetch(fresh, { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(function (html) { document.open(); document.write(html); document.close(); })
+        .catch(function () { location.replace(fresh); }); // e.g. opened from disk: just go to the game
+    })();
+  </script>
+</body>
+</html>
