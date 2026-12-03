@@ -89,8 +89,15 @@
     .ua-surf.worse { color: #ff4a3a; }
 
     /* music on/off */
-    .ua-mute { position: absolute; right: 12px; top: calc(var(--ua-top, 10px) + 90px); width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-      display: grid; place-items: center; background: rgba(0,0,0,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 2px 6px rgba(0,0,0,.35); -webkit-tap-highlight-color: transparent; }
+    .ua-mute, .ua-restart { position: absolute; right: 12px; top: calc(var(--ua-top, 10px) + 90px); width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+      display: grid; place-items: center; background: rgba(0,0,0,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 2px 6px rgba(0,0,0,.35); -webkit-tap-highlight-color: transparent;
+      transition: right .35s ease, opacity .35s ease; }
+    .ua-mute { right: 50px; }
+    .ua.titling .ua-mute { right: 12px; }
+    .ua.titling .ua-restart { opacity: 0; pointer-events: none; }
+    .ua-restart svg { width: 17px; height: 17px; display: block; overflow: visible; }
+    .ua-restart path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .ua-restart:active, .ua-mute:active { transform: scale(.92); }
     .ua-mute svg { width: 17px; height: 17px; display: block; overflow: visible; }
     .ua-mute .spk { fill: #fff; }
     .ua-mute .wav { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
@@ -297,6 +304,7 @@
     const TAU = Math.PI * 2, G = 9.81;
     const OUT = '#16181c';                 // cel outline colour
     const FONT = 'Archivo, "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+    const RESTART = '<svg viewBox="0 0 24 24"><path class="arc" d="M18.6 9.2A7.2 7.2 0 1 0 19.2 13.4"/><path class="tip" d="M19.4 4.6v4.9h-4.9"/></svg>';
     const SPEAKER = '<svg viewBox="0 0 24 24"><path class="spk" d="M3.5 9.2h3.8L12 5v14l-4.7-4.2H3.5z"/><path class="wav" d="M15.4 8.9a4.4 4.4 0 0 1 0 6.2M18 6.4a8 8 0 0 1 0 11.2"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
     const KH = 0.0095;                     // perspective: tall things lean away from the screen centre by this much per metre of height
     const CH = 32;                         // ground is painted in CH x CH metre chunks
@@ -851,7 +859,13 @@
         muteBtn = el('button', 'ua-mute' + (musicOff ? ' off' : ''), wrap, SPEAKER);
         muteBtn.type = 'button'; muteBtn.setAttribute('aria-label', 'Music on or off');
         muteBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMusic(); muteBtn.blur(); });
+        muteBtn.addEventListener('mousedown', (e) => e.preventDefault());
       }
+      // restart button, top right (to the right of the music button)
+      const restartBtn = el('button', 'ua-restart', wrap, RESTART);
+      restartBtn.type = 'button'; restartBtn.setAttribute('aria-label', 'Restart');
+      restartBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus off it, or Space / Enter would press it again
+      restartBtn.addEventListener('click', (e) => { e.stopPropagation(); restartBtn.blur(); if (state === 'title') begin(); else restart(); });
       function playMusic() {
         if (!music || musicOff || dead || !music.paused || document.hidden) return;
         const p = music.play();
