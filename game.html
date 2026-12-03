@@ -10,7 +10,8 @@
   <!--
     JULIA McLEAN: UTE ADVENTURE
     A single-file, top-down off-road driving game in the style of the old handheld GTA games.
-    Open this file in any browser. W A S D (or the arrow keys) to drive, Space for the handbrake;
+    Open this file in any browser. W A S D (or the arrow keys) point the way to drive (the ute turns and goes that way;
+    pressing back the way it came brakes, then backs up), Space for the handbrake;
     drag on a touchscreen. M mutes the music.
 
     • Everything you might want to change lives in window.UTE_ADVENTURE below (text, colours,
@@ -21,7 +22,7 @@
       long as the game is open. Browsers only allow sound after the first click, tap or key press, so if it can't
       start straight away it starts then (the speaker button pulses while it waits).
     • Test helpers (URL options): ?bot (auto-pilot drives the route)  ?god (never get stuck)
-      ?start=84,270,-90 (start somewhere else: x, y, heading)  ?keys=w2,wd1.5,s1 (scripted driving)
+      ?start=84,270,-90 (start somewhere else: x, y, heading)  ?keys=w2,wd1.5,s1 (scripted driving: w gas, s brake/reverse, a d steer)
       ?at=6 (freeze 6s in)  ?zoom=0.5  ?show=stuck|passed  ?sim=90 (headless run; results in the page title)
       ?debug (draw colliders)
   -->
@@ -775,7 +776,7 @@
         ${cfg.story ? `<div class="ua-story">${fmt(cfg.story)}</div>` : ''}
         <div class="ua-how">
           <div class="ua-wasd"><i></i><b>W</b><i></i><b>A</b><b>S</b><b>D</b></div>
-          <div class="ua-how-t">${touchy ? 'Drag to drive' : 'Drive &nbsp;·&nbsp; Space: handbrake'}<span>${touchy ? 'Up to go, down to reverse, sideways to steer' : 'Mind the posts, gates, trees and mud'}</span></div>
+          <div class="ua-how-t">${touchy ? 'Drag the way you want to go' : 'Drive the way you press'}<span>${touchy ? 'Drag behind the ute to back up' : 'Press behind the ute to back up<br>Space: handbrake'}</span></div>
         </div>
         <button class="ua-pill ua-go">${esc(cfg.startButton)}</button>`);
       const ovFailed = el('div', 'ua-ov ua-failed', wrap, `
@@ -819,14 +820,20 @@
       function readInput() {
         if (dbg.bot) return botInput();
         if (script) return scriptInput();
-        let gas = held.up ? 1 : 0, rev = held.down ? 1 : 0, steer = (held.right ? 1 : 0) - (held.left ? 1 : 0);
-        const hand = held.hand ? 1 : 0;
-        if (joy) {
-          const jy = -joy.y;
-          if (Math.abs(joy.x) > 0.14) steer = clamp((joy.x - 0.14 * Math.sign(joy.x)) / 0.7, -1, 1);
-          if (jy > 0.18) gas = clamp((jy - 0.18) / 0.55, 0, 1); else if (jy < -0.28) rev = clamp((-jy - 0.28) / 0.5, 0, 1);
-        }
-        return { gas, rev, steer, hand, analog: !!joy };
+        // The keys / the touch stick say which way on screen to go; the ute turns that way and drives there.
+        let ix = (held.right ? 1 : 0) - (held.left ? 1 : 0), iy = (held.down ? 1 : 0) - (held.up ? 1 : 0), mag = ix || iy ? 1 : 0;
+        if (joy) { const m = Math.hypot(joy.x, joy.y); if (m > 0.2) { ix = joy.x; iy = joy.y; mag = clamp((m - 0.2) / 0.55, 0, 1); } }
+        return driveToward(ix, iy, mag, held.hand ? 1 : 0);
+      }
+      let backing = false;
+      function driveToward(ix, iy, mag, hand) {
+        if (!mag) { backing = false; return { gas: 0, rev: 0, steer: 0, hand, analog: true }; }
+        const want = Math.atan2(iy, ix), vF = ute.vx * Math.cos(ute.a) + ute.vy * Math.sin(ute.a), d = angTo(ute.a, want), ad = Math.abs(d);
+        // asked to go the way the tail is pointing: brake, then back up (and stay backing until it's asked to go mostly forward again)
+        if (backing) { if (ad < 1.75) backing = false; } else if (ad > 2.1 && vF < 2) backing = true;
+        if (backing) return { gas: 0, rev: mag, steer: clamp(-(angTo(ute.a + Math.PI, want) + 0.3 * ute.w) / 0.55, -1, 1), hand, analog: true }; // swing the boat that way
+        if (ad > 2.1) return { gas: 0, rev: mag, steer: 0, hand, analog: true };
+        return { gas: mag, rev: 0, steer: clamp((d - 0.3 * ute.w) / 0.55, -1, 1), hand, analog: true };
       }
       function swallow(e) { e.preventDefault(); if (cfg.captureInput) { e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); } }
       function onKey(e) {
